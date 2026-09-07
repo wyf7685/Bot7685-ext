@@ -1,21 +1,29 @@
+from __future__ import annotations
+
 import inspect
 from collections.abc import Callable
 from importlib.machinery import SourceFileLoader
 from types import ModuleType
-from typing import Literal, cast, overload
+from typing import TYPE_CHECKING, Literal, cast, overload
 from typing_extensions import deprecated
 
-from nonebot import logger
-from nonebot.plugin import Plugin, PluginMetadata, _current_plugin
-from nonebot.plugin.manager import PluginLoader
+if TYPE_CHECKING:
+    from nonebot.plugin import Plugin, PluginMetadata
+else:
+    Plugin = PluginMetadata = object
 
-type BeforePluginLoadHook = Callable[[Plugin], object]
-type AfterPluginLoadHook = Callable[[Plugin, Exception | None], object]
-type AfterPluginLoadSkipExcHook = Callable[[Plugin], object]
+type _HookWithoutArgs = Callable[[], object]
+type _HookWithPlugin = Callable[[Plugin], object]
+type _HookWithPluginAndExc = Callable[[Plugin, Exception | None], object]
+type _HookWithExc = Callable[[Exception | None], object]
 
-_before_plugin_load_hooks: list[tuple[BeforePluginLoadHook, set[str] | None]] = []
+type BeforePluginLoadHook = _HookWithPlugin | _HookWithoutArgs
+type AfterPluginLoadHook = _HookWithPluginAndExc | _HookWithExc
+type AfterPluginLoadSkipExcHook = _HookWithPlugin | _HookWithoutArgs
+
+_before_plugin_load_hooks: list[tuple[BeforePluginLoadHook, set[str] | None, int]] = []
 _after_plugin_load_hooks: list[
-    tuple[AfterPluginLoadHook | AfterPluginLoadSkipExcHook, set[str] | None, bool]
+    tuple[AfterPluginLoadHook | AfterPluginLoadSkipExcHook, set[str] | None, bool, int]
 ] = []
 
 
@@ -44,7 +52,7 @@ def on_plugin_load[F: AfterPluginLoadSkipExcHook](
 
 
 def on_plugin_load(
-    when: str,
+    when: Literal["before", "after"],
     /,
     *,
     plugin_id: str | set[str] | None = None,
@@ -56,26 +64,37 @@ def on_plugin_load(
         plugin_id = {plugin_id}
 
     def decorator(func: Callable) -> Callable:
-        n_params = len(inspect.signature(func).parameters)
+        sig = inspect.signature(func)
         if when == "before":
-            if n_params != 1:
-                raise TypeError(
-                    f"Before plugin load hook {func} must accept exactly 1 parameter, "
-                    f"but got {n_params}"
-                )
-            _before_plugin_load_hooks.append((func, plugin_id))
-        elif when == "after":
-            if skip_on_exc and n_params != 1:
-                raise TypeError(
-                    f"After plugin load hook {func} with skip_on_exc=True must accept exactly 1 parameter, "
-                    f"but got {n_params}"
-                )
-            if not skip_on_exc and n_params != 2:
-                raise TypeError(
-                    f"After plugin load hook {func} must accept exactly 2 parameters, "
-                    f"but got {n_params}"
-                )
-            _after_plugin_load_hooks.append((func, plugin_id, skip_on_exc))
+            candidate_arg_counts = (1, 0)
+            hook_kind = "Before plugin load hook"
+            expected = "zero or one positional argument"
+        elif skip_on_exc:
+            candidate_arg_counts = (1, 0)
+            hook_kind = "After plugin load hook with skip_on_exc=True"
+            expected = "zero or one positional argument"
+        else:
+            candidate_arg_counts = (2, 1)
+            hook_kind = "After plugin load hook"
+            expected = "one or two positional arguments"
+
+        sentinel = object()
+        for n_args in candidate_arg_counts:
+            try:
+                sig.bind(*(sentinel,) * n_args)
+            except TypeError:
+                continue
+            break
+        else:
+            raise TypeError(
+                f"{hook_kind} {func} must be callable with {expected}, "
+                f"but got signature {sig}"
+            )
+
+        if when == "before":
+            _before_plugin_load_hooks.append((func, plugin_id, n_args))
+        else:
+            _after_plugin_load_hooks.append((func, plugin_id, skip_on_exc, n_args))
 
         return func
 
@@ -93,26 +112,35 @@ def after_plugin_load[F: AfterPluginLoadHook](func: F) -> F:
 
 
 def _run_before_plugin_load_hooks(plugin: Plugin) -> None:
-    for hook, plugin_ids in _before_plugin_load_hooks:
+    for hook, plugin_ids, n_params in _before_plugin_load_hooks:
         try:
             if plugin_ids is None or plugin.id_ in plugin_ids:
-                hook(plugin)
+                args = (plugin,) if n_params == 1 else ()
+                hook(*args)
         except Exception:
+            from nonebot import logger
+
             logger.exception(
                 f"Error in before plugin load hook {hook} for plugin {plugin.id_!r}"
             )
 
 
 def _run_after_plugin_load_hooks(plugin: Plugin, exc: Exception | None) -> None:
-    for hook, plugin_ids, skip_on_exc in _after_plugin_load_hooks:
+    for hook, plugin_ids, skip_on_exc, n_params in _after_plugin_load_hooks:
         try:
             if plugin_ids is None or plugin.id_ in plugin_ids:
                 if skip_on_exc:
                     if exc is None:
-                        cast("AfterPluginLoadSkipExcHook", hook)(plugin)
+                        args = (plugin,) if n_params == 1 else ()
+                        cast("AfterPluginLoadSkipExcHook", hook)(*args)
                 else:
-                    cast("AfterPluginLoadHook", hook)(plugin, exc)
+                    if n_params == 2:
+                        cast("_HookWithPluginAndExc", hook)(plugin, exc)
+                    else:
+                        cast("_HookWithExc", hook)(exc)
         except Exception:
+            from nonebot import logger
+
             logger.exception(
                 f"Error in after plugin load hook {hook} for plugin {plugin.id_!r}"
             )
@@ -120,6 +148,8 @@ def _run_after_plugin_load_hooks(plugin: Plugin, exc: Exception | None) -> None:
 
 class HookedLoader(SourceFileLoader):
     def exec_module(self, module: ModuleType) -> None:
+        from nonebot.plugin import _current_plugin
+
         plugin = _current_plugin.get()
         if plugin is None:
             return super().exec_module(module)
@@ -138,10 +168,14 @@ class HookedLoader(SourceFileLoader):
 
 
 def mount_plugin_loader_hook() -> None:
+    from nonebot.plugin.manager import PluginLoader
+
     PluginLoader.__bases__ = (HookedLoader,)
 
 
 def unmount_plugin_loader_hook() -> None:
+    from nonebot.plugin.manager import PluginLoader
+
     PluginLoader.__bases__ = (SourceFileLoader,)
 
 
