@@ -72,17 +72,14 @@ impl LoadableImage for &Bound<'_, PyBytes> {
 }
 
 pub(crate) trait ImageBufferDump {
-    fn to_py_png_bytes(&self) -> PyResult<Py<PyBytes>>;
+    fn to_png_bytes(&self) -> PyResult<Vec<u8>>;
 }
 
 impl ImageBufferDump for image::RgbaImage {
-    fn to_py_png_bytes(&self) -> PyResult<Py<PyBytes>> {
+    fn to_png_bytes(&self) -> PyResult<Vec<u8>> {
         let mut buffer = Vec::new();
         self.write_to(&mut Cursor::new(&mut buffer), image::ImageFormat::Png)
-            .map_err(|e| {
-                let msg = format!("Failed to encode image: {}", e);
-                PyErr::new::<pyo3::exceptions::PyValueError, _>(msg)
-            })?;
-        Python::attach(|py| Ok(PyBytes::new(py, &buffer).into()))
+            .map_err(|error| image_error("encode", error))?;
+        Ok(buffer)
     }
 }

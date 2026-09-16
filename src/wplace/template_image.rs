@@ -27,7 +27,7 @@ pub(crate) fn wplace_template_dimensions(
     py: Python<'_>,
     template_bytes: Vec<u8>,
 ) -> PyResult<(u32, u32)> {
-    py.detach(|| image_dimensions(&template_bytes))
+    py.detach(move || image_dimensions(&template_bytes))
 }
 
 #[pyfunction(
@@ -40,7 +40,7 @@ pub(crate) fn wplace_template_thumbnail_rgba(
     size: (u32, u32),
     template_crop: Option<ImageCrop>,
 ) -> PyResult<Py<PyBytes>> {
-    let pixels = py.detach(|| thumbnail_rgba(&template_bytes, size, template_crop))?;
+    let pixels = py.detach(move || thumbnail_rgba(&template_bytes, size, template_crop))?;
     Ok(PyBytes::new(py, &pixels).unbind())
 }
 

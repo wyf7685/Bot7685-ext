@@ -3,13 +3,12 @@ use pyo3::{prelude::*, types::PyBytes};
 
 use crate::wplace::utils::{ImageBufferDump, LoadableImage};
 
-#[pyfunction(name = "compose_tiles")]
-pub fn wplace_compose_tiles(
+fn compose_tiles(
     imgs: Vec<((u32, u32), Vec<u8>)>,
     coord1: (u32, u32, u32, u32),
     coord2: (u32, u32, u32, u32),
     background: Option<(u8, u8, u8)>,
-) -> PyResult<Py<PyBytes>> {
+) -> PyResult<Vec<u8>> {
     let (tlx1, tly1, pxx1, pxy1) = coord1;
     let (tlx2, tly2, pxx2, pxy2) = coord2;
 
@@ -54,6 +53,17 @@ pub fn wplace_compose_tiles(
         }
     }
 
-    // 编码为 PNG
-    result_img.to_py_png_bytes()
+    result_img.to_png_bytes()
+}
+
+#[pyfunction(name = "compose_tiles")]
+pub fn wplace_compose_tiles(
+    py: Python<'_>,
+    imgs: Vec<((u32, u32), Vec<u8>)>,
+    coord1: (u32, u32, u32, u32),
+    coord2: (u32, u32, u32, u32),
+    background: Option<(u8, u8, u8)>,
+) -> PyResult<Py<PyBytes>> {
+    let png = py.detach(move || compose_tiles(imgs, coord1, coord2, background))?;
+    Ok(PyBytes::new(py, &png).unbind())
 }

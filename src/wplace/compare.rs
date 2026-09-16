@@ -91,7 +91,7 @@ pub(crate) fn wplace_template_compare(
     include_pixels: bool,
     template_crop: Option<ImageCrop>,
 ) -> PyResult<Py<PyList>> {
-    let diff_values = py.detach(|| {
+    let diff_values = py.detach(move || {
         compare_images(
             &template_bytes,
             &actual_bytes,

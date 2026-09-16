@@ -213,10 +213,11 @@ mod tests {
 
 #[pyfunction(name = "group_adjacent")]
 pub(crate) fn wplace_group_adjacent(
+    py: Python<'_>,
     points: Vec<Point>,
     min_group_size: usize,
     merge_distance: f64,
 ) -> PyResult<Py<PyList>> {
-    let grouped = group_adjacent(points, min_group_size, merge_distance);
-    Python::attach(|py| Ok(PyList::new(py, grouped)?.unbind()))
+    let grouped = py.detach(move || group_adjacent(points, min_group_size, merge_distance));
+    Ok(PyList::new(py, grouped)?.unbind())
 }

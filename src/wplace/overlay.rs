@@ -3,12 +3,11 @@ use pyo3::{prelude::*, types::PyBytes};
 
 use crate::wplace::utils::*;
 
-#[pyfunction(name = "template_overlay")]
-pub(crate) fn wplace_template_overlay(
-    template_bytes: Vec<u8>,
-    actual_bytes: Vec<u8>,
+fn template_overlay(
+    template_bytes: &[u8],
+    actual_bytes: &[u8],
     overlay_alpha: u8,
-) -> PyResult<Py<PyBytes>> {
+) -> PyResult<Vec<u8>> {
     // 从字节流加载图像
     let template_img = template_bytes.to_image()?;
     let actual_img = actual_bytes.to_image()?;
@@ -41,6 +40,16 @@ pub(crate) fn wplace_template_overlay(
         }
     }
 
-    // 将结果图像编码为 PNG 格式
-    actual_rgba.to_py_png_bytes()
+    actual_rgba.to_png_bytes()
+}
+
+#[pyfunction(name = "template_overlay")]
+pub(crate) fn wplace_template_overlay(
+    py: Python<'_>,
+    template_bytes: Vec<u8>,
+    actual_bytes: Vec<u8>,
+    overlay_alpha: u8,
+) -> PyResult<Py<PyBytes>> {
+    let png = py.detach(move || template_overlay(&template_bytes, &actual_bytes, overlay_alpha))?;
+    Ok(PyBytes::new(py, &png).unbind())
 }
