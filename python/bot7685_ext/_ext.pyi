@@ -15,30 +15,26 @@ class __WplaceModule:
         actual_bytes: bytes,
         include_pixels: bool = False,
         template_crop: tuple[int, int, int, int] | None = None,
-        /,
     ) -> list[tuple[ColorName, int, int, list[tuple[int, int]]]]: ...
     @staticmethod
-    def template_dimensions(template_bytes: bytes, /) -> tuple[int, int]: ...
+    def template_dimensions(template_bytes: bytes) -> tuple[int, int]: ...
     @staticmethod
     def template_thumbnail_rgba(
         template_bytes: bytes,
         size: tuple[int, int],
         template_crop: tuple[int, int, int, int] | None = None,
-        /,
     ) -> bytes: ...
     @staticmethod
     def template_overlay(
         template_bytes: bytes,
         actual_bytes: bytes,
         overlay_alpha: int,
-        /,
     ) -> bytes: ...
     @staticmethod
     def group_adjacent(
         points: list[tuple[int, int, int]],
         min_group_size: int,
         merge_distance: float,
-        /,
     ) -> list[list[tuple[int, int, int]]]: ...
     @staticmethod
     def compose_tiles(
@@ -46,7 +42,6 @@ class __WplaceModule:
         coord1: tuple[int, int, int, int],
         coord2: tuple[int, int, int, int],
         background: tuple[int, int, int] | None,
-        /,
     ) -> bytes: ...
 
 wplace: Final[__WplaceModule]
