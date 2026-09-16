@@ -23,7 +23,10 @@ pub mod py_wplace {
 
     #[pymodule_init]
     fn module_init(m: &Bound<'_, PyModule>) -> PyResult<()> {
-        m.add("COLORS_MAP", color_map::COLORS_MAP_VEC.clone().into_pyobject(m.py())?)?;
+        m.add(
+            "COLORS_MAP",
+            color_map::COLORS_MAP_VEC.clone().into_pyobject(m.py())?,
+        )?;
         Ok(())
     }
 }

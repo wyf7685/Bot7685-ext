@@ -44,10 +44,12 @@ pub fn wplace_compose_tiles(
         let crop_height = crop_y_end - crop_y_start;
         for cy in (0..crop_height).filter(|cy| paste_y + cy < height) {
             for cx in (0..crop_width).filter(|cx| paste_x + cx < width) {
-                tile_img
+                if let Some(pixel) = tile_img
                     .get_pixel_checked(crop_x_start + cx, crop_y_start + cy)
                     .filter(|pixel| pixel[3] > 0)
-                    .map(|pixel| result_img.put_pixel(paste_x + cx, paste_y + cy, *pixel));
+                {
+                    result_img.put_pixel(paste_x + cx, paste_y + cy, *pixel);
+                }
             }
         }
     }
