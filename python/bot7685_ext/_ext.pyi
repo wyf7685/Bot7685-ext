@@ -18,8 +18,18 @@ class __WplaceModule:
         template_bytes: bytes,
         actual_bytes: bytes,
         include_pixels: bool = False,
+        template_crop: tuple[int, int, int, int] | None = None,
         /,
     ) -> list[tuple[ColorName, int, int, list[tuple[int, int]]]]: ...
+    @staticmethod
+    def template_dimensions(template_bytes: bytes, /) -> tuple[int, int]: ...
+    @staticmethod
+    def template_thumbnail_rgba(
+        template_bytes: bytes,
+        size: tuple[int, int],
+        template_crop: tuple[int, int, int, int] | None = None,
+        /,
+    ) -> bytes: ...
     @staticmethod
     def template_overlay(
         template_bytes: bytes,

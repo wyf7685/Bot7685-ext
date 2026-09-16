@@ -1,10 +1,10 @@
-use image::{GenericImageView, Pixel};
+use image::Pixel;
 use pyo3::prelude::*;
 use pyo3::types::{PyInt, PyList, PyString, PyTuple};
 use std::collections::HashMap;
 
 use crate::wplace::color_map::find_color_name;
-use crate::wplace::utils::LoadableImage;
+use crate::wplace::utils::{ImageCrop, LoadableImage};
 
 struct ColorEntry {
     name: &'static str,
@@ -25,7 +25,7 @@ impl ColorEntry {
 
     fn to_py_tuple(&self, py: Python) -> PyResult<Py<PyTuple>> {
         let elements: Vec<Py<PyAny>> = vec![
-            PyString::new(py, &self.name).into(),
+            PyString::new(py, self.name).into(),
             PyInt::new(py, self.count).into(),
             PyInt::new(py, self.total).into(),
             PyList::new(py, &self.pixels)?.into(),
@@ -34,57 +34,38 @@ impl ColorEntry {
     }
 }
 
-#[pyfunction(name = "template_compare")]
-pub(crate) fn wplace_template_compare(
-    template_bytes: Vec<u8>,
-    actual_bytes: Vec<u8>,
+fn compare_images(
+    template_bytes: &[u8],
+    actual_bytes: &[u8],
     include_pixels: bool,
-) -> PyResult<Py<PyList>> {
-    // 从字节流加载图像
-    let template_img = template_bytes.to_image()?;
-    let actual_img = actual_bytes.to_image()?;
+    template_crop: Option<ImageCrop>,
+) -> PyResult<Vec<ColorEntry>> {
+    let template_rgba = template_bytes.to_rgba_image(template_crop)?;
+    let actual_rgba = actual_bytes.to_rgba_image(None)?;
 
-    // 检查图像尺寸是否匹配
-    if template_img.dimensions() != actual_img.dimensions() {
+    if template_rgba.dimensions() != actual_rgba.dimensions() {
         let msg = "Template and actual images must have the same dimensions.";
         return Err(PyErr::new::<pyo3::exceptions::PyValueError, _>(msg));
     }
 
-    // 转换为 RGBA 格式
-    let template_rgba = template_img.to_rgba8();
-    let actual_rgba = actual_img.to_rgba8();
-
-    // 获取图像尺寸
-    let (width, height) = template_img.dimensions();
-
-    // 创建 diff_pixels 字典
+    let (width, height) = template_rgba.dimensions();
     let mut diff_pixels: HashMap<&'static str, ColorEntry> = HashMap::new();
 
-    // 遍历每个像素
     for y in 0..height {
         for x in 0..width {
             let template_pixel = template_rgba.get_pixel(x, y);
 
-            // 跳过模板中的透明像素
             if template_pixel[3] == 0 {
                 continue;
             }
 
-            // 获取颜色名称
             let color_name = find_color_name(template_pixel);
-
-            // 获取或创建 ColorEntry
             let entry = diff_pixels
                 .entry(color_name)
                 .or_insert_with(|| ColorEntry::new(color_name));
-
-            // 统计模板像素总数
             entry.total += 1;
 
-            // 获取实际像素
             let actual_pixel = actual_rgba.get_pixel(x, y);
-
-            // 如果模板像素颜色与实际像素颜色不同 或 实际像素透明
             if template_pixel.to_rgb() != actual_pixel.to_rgb() || actual_pixel[3] == 0 {
                 entry.count += 1;
                 if include_pixels {
@@ -95,13 +76,74 @@ pub(crate) fn wplace_template_compare(
     }
 
     let mut diff_values: Vec<ColorEntry> = diff_pixels.into_values().collect();
-    diff_values.sort_by(|a, b| b.total.cmp(&a.total).then_with(|| a.name.cmp(&b.name)));
+    diff_values.sort_by(|a, b| b.total.cmp(&a.total).then_with(|| a.name.cmp(b.name)));
+    Ok(diff_values)
+}
 
-    Python::attach(|py| -> PyResult<Py<PyList>> {
-        let entries = diff_values
-            .iter()
-            .map(|entry| entry.to_py_tuple(py))
-            .collect::<PyResult<Vec<_>>>()?;
-        Ok(PyList::new(py, entries)?.unbind())
-    })
+#[pyfunction(
+    name = "template_compare",
+    signature = (template_bytes, actual_bytes, include_pixels = false, template_crop = None)
+)]
+pub(crate) fn wplace_template_compare(
+    py: Python<'_>,
+    template_bytes: Vec<u8>,
+    actual_bytes: Vec<u8>,
+    include_pixels: bool,
+    template_crop: Option<ImageCrop>,
+) -> PyResult<Py<PyList>> {
+    let diff_values = py.detach(|| {
+        compare_images(
+            &template_bytes,
+            &actual_bytes,
+            include_pixels,
+            template_crop,
+        )
+    })?;
+
+    let entries = diff_values
+        .iter()
+        .map(|entry| entry.to_py_tuple(py))
+        .collect::<PyResult<Vec<_>>>()?;
+    Ok(PyList::new(py, entries)?.unbind())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
+
+    use super::*;
+
+    fn encode_png(image: RgbaImage) -> Vec<u8> {
+        let mut output = Cursor::new(Vec::new());
+        DynamicImage::ImageRgba8(image)
+            .write_to(&mut output, ImageFormat::Png)
+            .unwrap();
+        output.into_inner()
+    }
+
+    #[test]
+    fn cropped_compare_returns_crop_relative_pixels() {
+        let template = RgbaImage::from_fn(3, 1, |x, _| {
+            if x == 0 {
+                Rgba([0, 0, 0, 0])
+            } else {
+                Rgba([255, 0, 0, 255])
+            }
+        });
+        let actual = RgbaImage::from_pixel(2, 1, Rgba([0, 0, 0, 0]));
+
+        let entries = compare_images(
+            &encode_png(template),
+            &encode_png(actual),
+            true,
+            Some((1, 0, 2, 1)),
+        )
+        .unwrap();
+
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].count, 2);
+        assert_eq!(entries[0].pixels, vec![(0, 0), (1, 0)]);
+    }
 }

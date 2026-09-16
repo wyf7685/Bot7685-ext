@@ -45,11 +45,14 @@ async def compare(
     template_bytes: bytes,
     actual_bytes: bytes,
     include_pixels: bool = False,
+    *,
+    template_crop: tuple[int, int, int, int] | None = None,
 ) -> list[ColorEntry]:
     entries = await asyncio.to_thread(
         wplace.template_compare,
         template_bytes,
         actual_bytes,
         include_pixels,
+        template_crop,
     )
     return [ColorEntry(*entry) for entry in entries]
