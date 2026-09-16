@@ -1,4 +1,3 @@
-mod lru;
 mod wplace;
 
 use pyo3::prelude::*;
@@ -12,7 +11,7 @@ pub mod _ext {
     use super::*;
 
     #[pymodule_export]
-    use super::{lru::PyLRU, wplace::py_wplace};
+    use super::wplace::py_wplace;
 
     #[pymodule_init]
     fn module_init(m: &Bound<'_, PyModule>) -> PyResult<()> {
