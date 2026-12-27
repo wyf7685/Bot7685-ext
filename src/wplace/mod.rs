@@ -1,8 +1,10 @@
+mod color_distance;
 mod color_map;
 mod compare;
 mod group;
 mod image_compose;
 mod overlay;
+mod quantize;
 mod template_image;
 mod utils;
 
@@ -18,6 +20,7 @@ pub mod py_wplace {
         group::wplace_group_adjacent,
         image_compose::wplace_compose_tiles,
         overlay::wplace_template_overlay,
+        quantize::wplace_quantize_template,
         template_image::{wplace_template_dimensions, wplace_template_thumbnail_rgba},
     };
 

@@ -2,6 +2,8 @@ import asyncio
 
 from .._ext import wplace
 
+quantize_template = wplace.quantize_template
+
 
 def template_dimensions(template_bytes: bytes) -> tuple[int, int]:
     return wplace.template_dimensions(template_bytes)

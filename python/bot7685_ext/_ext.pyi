@@ -1,4 +1,5 @@
-from typing import Final
+from collections.abc import Sequence
+from typing import Final, Literal
 
 from bot7685_ext.wplace.consts import ColorName
 
@@ -16,6 +17,15 @@ class __WplaceModule:
         include_pixels: bool = False,
         template_crop: tuple[int, int, int, int] | None = None,
     ) -> list[tuple[ColorName, int, int, list[tuple[int, int]]]]: ...
+    @staticmethod
+    def quantize_template(
+        template_bytes: bytes,
+        *,
+        size: tuple[int, int] | None = None,
+        color_metric: Literal["lab", "ciede2000", "compuphase"] = "lab",
+        dithering: bool = False,
+        allowed_color_ids: Sequence[int] | None = None,
+    ) -> bytes: ...
     @staticmethod
     def template_dimensions(template_bytes: bytes) -> tuple[int, int]: ...
     @staticmethod
